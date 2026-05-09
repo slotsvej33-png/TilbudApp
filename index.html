@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#F4ECE0">
+<title>Tilbud i nærheden</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { margin: 0; background: #F4ECE0; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .fade-up { animation: fadeUp 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .slide-up { animation: slideUp 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .spin { animation: spin 1s linear infinite; }
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+  .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.3.1",
+    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+    "lucide-react": "https://esm.sh/lucide-react@0.383.0?external=react"
+  }
+}
+</script>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<script type="text/babel" data-type="module" data-presets="react">
+import React, { useState, useEffect, useMemo } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MapPin, Search, X, Plus, Store, Sparkles, Key, Loader2, AlertCircle, RefreshCw, LogOut } from 'lucide-react';
+
+const COLORS = {
+  bg: '#F4ECE0', surface: '#FFFFFF', ink: '#1A2520', inkSoft: '#5C5446',
+  accent: '#C04527', accentSoft: '#E8A294',
+  border: 'rgba(26, 37, 32, 0.08)', borderStrong: 'rgba(26, 37, 32, 0.16)',
+};
+
+const SELECTED_INIT = [
+  { id: 1, name: 'Mælk', emoji: '🥛', keywords: ['mælk'] },
+  { id: 2, name: 'Kylling', emoji: '🍗', keywords: ['kylling'] },
+  { id: 3, name: 'Kaffe', emoji: '☕', keywords: ['kaffe'] },
+  { id: 4, name: 'Æg', emoji: '🥚', keywords: ['æg'] },
+  { id: 5, name: 'Bananer', emoji: '🍌', keywords: ['banan'] },
+];
+
+const ALL_ITEMS = [
+  { name: 'Mælk', emoji: '🥛', keywords: ['mælk'] },
+  { name: 'Kylling', emoji: '🍗', keywords: ['kylling'] },
+  { name: 'Kaffe', emoji: '☕', keywords: ['kaffe'] },
+  { name: 'Æg', emoji: '🥚', keywords: ['æg'] },
+  { name: 'Bananer', emoji: '🍌', keywords: ['banan'] },
+  { name: 'Brød', emoji: '🍞', keywords: ['brød', 'rugbrød', 'franskbrød'] },
+  { name: 'Smør', emoji: '🧈', keywords: ['smør'] },
+  { name: 'Ost', emoji: '🧀', keywords: ['ost'] },
+  { name: 'Pasta', emoji: '🍝', keywords: ['pasta', 'spaghetti', 'penne'] },
+  { name: 'Ris', emoji: '🍚', keywords: ['ris'] },
+  { name: 'Tomater', emoji: '🍅', keywords: ['tomat'] },
+  { name: 'Avocado', emoji: '🥑', keywords: ['avocado'] },
+  { name: 'Æbler', emoji: '🍎', keywords: ['æble'] },
+  { name: 'Yoghurt', emoji: '🥣', keywords: ['yoghurt', 'skyr'] },
+  { name: 'Laks', emoji: '🐟', keywords: ['laks'] },
+  { name: 'Hakket oksekød', emoji: '🥩', keywords: ['hakket okse', 'oksekød'] },
+  { name: 'Kartofler', emoji: '🥔', keywords: ['kartoffel', 'kartofler'] },
+  { name: 'Løg', emoji: '🧅', keywords: ['løg'] },
+  { name: 'Hvidløg', emoji: '🧄', keywords: ['hvidløg'] },
+  { name: 'Citron', emoji: '🍋', keywords: ['citron'] },
+  { name: 'Agurk', emoji: '🥒', keywords: ['agurk'] },
+  { name: 'Salat', emoji: '🥬', keywords: ['salat'] },
+  { name: 'Peberfrugt', emoji: '🫑', keywords: ['peber'] },
+  { name: 'Vin', emoji: '🍷', keywords: ['vin'] },
+  { name: 'Øl', emoji: '🍺', keywords: ['øl', 'pilsner'] },
+  { name: 'Chokolade', emoji: '🍫', keywords: ['chokolade'] },
+];
+
+const fmt = (n) => Number(n).toFixed(2).replace('.', ',');
+const normalize = (s) => (s || '').toLowerCase().trim();
+const matchesItem = (productDesc, item) => {
+  const desc = normalize(productDesc);
+  return item.keywords.some(kw => desc.includes(normalize(kw)));
+};
+const brandLabel = (brand) => {
+  const map = { netto: 'Netto', foetex: 'Føtex', bilka: 'Bilka', salling: 'Salling', basalt: 'Basalt' };
+  return map[String(brand || '').toLowerCase()] || brand || 'Ukendt';
+};
+const distanceKm = (a, b) => {
+  if (!a || !b) return null;
+  const [lon1, lat1] = a; const [lon2, lat2] = b;
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const x = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
+};
+const fmtDistance = (km) => {
+  if (km == null) return null;
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  return `${km.toFixed(1).replace('.', ',')} km`;
+};
+const productEmoji = (desc) => {
+  const d = normalize(desc);
+  if (d.includes('mælk')) return '🥛';
+  if (d.includes('kylling')) return '🍗';
+  if (d.includes('kaffe')) return '☕';
+  if (d.includes('æg')) return '🥚';
+  if (d.includes('banan')) return '🍌';
+  if (d.includes('brød')) return '🍞';
+  if (d.includes('smør')) return '🧈';
+  if (d.includes('ost')) return '🧀';
+  if (d.includes('pasta')) return '🍝';
+  if (d.includes('ris')) return '🍚';
+  if (d.includes('tomat')) return '🍅';
+  if (d.includes('avocado')) return '🥑';
+  if (d.includes('æble')) return '🍎';
+  if (d.includes('yoghurt') || d.includes('skyr')) return '🥣';
+  if (d.includes('laks') || d.includes('fisk')) return '🐟';
+  if (d.includes('okse') || d.includes('hakket')) return '🥩';
+  if (d.includes('kartof')) return '🥔';
+  if (d.includes('løg')) return '🧅';
+  if (d.includes('citron')) return '🍋';
+  if (d.includes('agurk')) return '🥒';
+  if (d.includes('salat')) return '🥬';
+  if (d.includes('vin')) return '🍷';
+  if (d.includes('øl')) return '🍺';
+  if (d.includes('chokolade')) return '🍫';
+  return '🛒';
+};
+
+function TilbudApp() {
+  const [token, setToken] = useState(() => localStorage.getItem('sg_token') || '');
+  const [tokenInput, setTokenInput] = useState('');
+  const [zip, setZip] = useState(() => localStorage.getItem('sg_zip') || '2100');
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [selected, setSelected] = useState(SELECTED_INIT);
+  const [activeStore, setActiveStore] = useState('Alle');
+  const [showAdd, setShowAdd] = useState(false);
+  const [addQuery, setAddQuery] = useState('');
+
+  const fetchOffers = async (currentToken = token, currentZip = zip) => {
+    if (!currentToken || !currentZip) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const url = `https://api.sallinggroup.com/v1/food-waste/?zip=${encodeURIComponent(currentZip)}`;
+      const res = await fetch(url, { headers: { 'Authorization': `Bearer ${currentToken}` } });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('Token afvist. Tjek at den er aktiv og har adgang til Food Waste API.');
+        }
+        throw new Error(`HTTP ${res.status} ${text.slice(0, 200)}`);
+      }
+      const json = await res.json();
+      setData(Array.isArray(json) ? json : []);
+    } catch (e) {
+      if (e.name === 'TypeError') {
+        setError('Kunne ikke nå API\'et. Tilføj denne sides URL til Origins i developer.sallinggroup.dev → din applikation.');
+      } else {
+        setError(e.message);
+      }
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (token) fetchOffers(token, zip);
+  }, []);
+
+  const handleConnect = () => {
+    if (!tokenInput.trim()) return;
+    const t = tokenInput.trim();
+    localStorage.setItem('sg_token', t);
+    localStorage.setItem('sg_zip', zip);
+    setToken(t);
+    fetchOffers(t, zip);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('sg_token');
+    setToken('');
+    setTokenInput('');
+    setData(null);
+    setError(null);
+  };
+
+  const handleZipChange = (newZip) => {
+    setZip(newZip);
+    localStorage.setItem('sg_zip', newZip);
+  };
+
+  const { matchedOffers, availableStores, userCoords } = useMemo(() => {
+    if (!data) return { matchedOffers: [], availableStores: ['Alle'], userCoords: null };
+    const offers = [];
+    const storeSet = new Set();
+    let firstCoords = null;
+    data.forEach(entry => {
+      const store = entry.store || {};
+      const storeName = brandLabel(store.brand);
+      storeSet.add(storeName);
+      if (!firstCoords && store.coordinates) firstCoords = store.coordinates;
+      (entry.clearances || []).forEach(c => {
+        const product = c.product || {};
+        const offer = c.offer || {};
+        const matchedItem = selected.find(item => matchesItem(product.description, item));
+        if (matchedItem) {
+          offers.push({
+            id: `${store.id}-${product.ean || product.description}`,
+            description: product.description,
+            image: product.image || product.imageMedium || null,
+            emoji: productEmoji(product.description),
+            originalPrice: offer.originalPrice,
+            newPrice: offer.newPrice,
+            percentDiscount: offer.percentDiscount,
+            stock: offer.stock,
+            store: storeName,
+            coordinates: store.coordinates,
+            matchedItemName: matchedItem.name,
+          });
+        }
+      });
+    });
+    offers.sort((a, b) => (b.percentDiscount || 0) - (a.percentDiscount || 0));
+    return {
+      matchedOffers: offers,
+      availableStores: ['Alle', ...Array.from(storeSet).sort()],
+      userCoords: firstCoords,
+    };
+  }, [data, selected]);
+
+  const visibleOffers = matchedOffers.filter(o => activeStore === 'Alle' || o.store === activeStore);
+  const totalSavings = visibleOffers.reduce((s, o) => s + ((o.originalPrice || 0) - (o.newPrice || 0)), 0);
+
+  const removeItem = (id) => setSelected(items => items.filter(i => i.id !== id));
+  const addItem = (item) => {
+    if (!selected.find(s => s.name === item.name)) {
+      setSelected(items => [...items, { ...item, id: Date.now() }]);
+    }
+    setAddQuery(''); setShowAdd(false);
+  };
+  const filteredAdd = ALL_ITEMS.filter(i => !selected.find(s => s.name === i.name) && i.name.toLowerCase().includes(addQuery.toLowerCase()));
+
+  if (!token) {
+    return (
+      <div style={{ fontFamily: '"Geist", system-ui, sans-serif', backgroundColor: COLORS.bg, color: COLORS.ink, minHeight: '100vh' }}>
+        <div className="max-w-md mx-auto px-5 pt-16 pb-12">
+          <div style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.18em', textTransform: 'uppercase', color: COLORS.inkSoft, marginBottom: '12px' }}>
+            Tilbud · Opsætning
+          </div>
+          <h1 style={{ fontFamily: '"Fraunces", serif', fontSize: '40px', lineHeight: 1, fontWeight: 600, fontVariationSettings: '"opsz" 144', letterSpacing: '-0.025em', marginBottom: '14px' }}>
+            Forbind til<br />
+            <span style={{ fontStyle: 'italic', fontWeight: 400, color: COLORS.accent }}>Salling Group</span>
+          </h1>
+          <p style={{ fontSize: '14.5px', lineHeight: 1.55, color: COLORS.inkSoft, marginBottom: '28px' }}>
+            Indsæt din Bearer token for at hente live madspild-tilbud fra Netto, Føtex og Bilka.
+          </p>
+          <div style={{ marginBottom: '14px' }}>
+            <label style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: COLORS.inkSoft, display: 'block', marginBottom: '8px' }}>Bearer Token</label>
+            <div className="relative">
+              <Key size={15} strokeWidth={2.5} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: COLORS.inkSoft }} />
+              <input type="password" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} placeholder="SG_APIM_..." className="w-full py-3 pl-10 pr-4 rounded-xl outline-none"
+                style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}`, fontSize: '14px', color: COLORS.ink, fontFamily: 'monospace' }} />
+            </div>
+          </div>
+          <div style={{ marginBottom: '20px' }}>
+            <label style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: COLORS.inkSoft, display: 'block', marginBottom: '8px' }}>Postnummer</label>
+            <div className="relative">
+              <MapPin size={15} strokeWidth={2.5} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: COLORS.inkSoft }} />
+              <input value={zip} onChange={(e) => setZip(e.target.value)} placeholder="2100" inputMode="numeric" className="w-full py-3 pl-10 pr-4 rounded-xl outline-none"
+                style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}`, fontSize: '15px', color: COLORS.ink, fontFamily: '"Geist", system-ui, sans-serif' }} />
+            </div>
+          </div>
+          <button onClick={handleConnect} disabled={!tokenInput.trim() || loading} className="w-full py-4 rounded-xl active:scale-95 transition-all flex items-center justify-center gap-2"
+            style={{ backgroundColor: COLORS.ink, color: COLORS.bg, fontSize: '15px', fontWeight: 600, opacity: (!tokenInput.trim() || loading) ? 0.4 : 1 }}>
+            {loading ? <><Loader2 size={16} className="spin" strokeWidth={2.5} /> Forbinder...</> : 'Hent tilbud'}
+          </button>
+          {error && (
+            <div className="mt-4 p-4 rounded-xl flex gap-3" style={{ backgroundColor: '#FBE9E5', border: `1px solid ${COLORS.accentSoft}` }}>
+              <AlertCircle size={18} strokeWidth={2.5} style={{ color: COLORS.accent, flexShrink: 0, marginTop: '1px' }} />
+              <div style={{ fontSize: '13.5px', color: COLORS.ink, lineHeight: 1.5 }}>{error}</div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ fontFamily: '"Geist", system-ui, sans-serif', backgroundColor: COLORS.bg, color: COLORS.ink, minHeight: '100vh' }} className="pb-12">
+      <div className="max-w-md mx-auto">
+        <div className="px-5 pt-12 pb-2">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2" style={{ color: COLORS.inkSoft, fontSize: '12.5px' }}>
+              <MapPin size={13} strokeWidth={2.5} />
+              <input value={zip} onChange={(e) => handleZipChange(e.target.value)} onBlur={() => fetchOffers()} inputMode="numeric"
+                style={{ fontWeight: 500, background: 'transparent', border: 'none', outline: 'none', width: '50px', color: COLORS.inkSoft, fontFamily: 'inherit' }} />
+              <span>· {data?.length || 0} butikker</span>
+            </div>
+            <div className="flex gap-1.5">
+              <button onClick={() => fetchOffers()} disabled={loading} className="p-2 rounded-full active:scale-90 transition-all" style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
+                <RefreshCw size={14} strokeWidth={2.5} className={loading ? 'spin' : ''} style={{ color: COLORS.inkSoft }} />
+              </button>
+              <button onClick={handleLogout} className="p-2 rounded-full active:scale-90 transition-all" style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}` }} title="Log ud">
+                <LogOut size={14} strokeWidth={2.5} style={{ color: COLORS.inkSoft }} />
+              </button>
+            </div>
+          </div>
+          <h1 style={{ fontFamily: '"Fraunces", serif', fontSize: '46px', lineHeight: 0.95, fontWeight: 600, fontVariationSettings: '"opsz" 144', letterSpacing: '-0.025em' }}>
+            Tilbud<br />
+            <span style={{ fontStyle: 'italic', fontWeight: 400, color: COLORS.accent }}>i nærheden</span>
+          </h1>
+        </div>
+        <div className="mx-5 mt-7 p-5 rounded-3xl relative overflow-hidden" style={{ backgroundColor: COLORS.ink, color: COLORS.bg }}>
+          <div className="absolute -top-8 -right-8 opacity-10" style={{ fontSize: '140px', lineHeight: 1 }}>🏷️</div>
+          <div className="flex items-baseline justify-between relative">
+            <div>
+              <div style={{ fontSize: '10.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.55 }}>Du sparer</div>
+              <div style={{ fontFamily: '"Fraunces", serif', fontSize: '36px', fontWeight: 600, marginTop: '2px', letterSpacing: '-0.025em', lineHeight: 1 }}>{fmt(totalSavings)} kr.</div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '10.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.55 }}>Tilbud</div>
+              <div style={{ fontFamily: '"Fraunces", serif', fontSize: '36px', fontWeight: 600, marginTop: '2px', letterSpacing: '-0.025em', lineHeight: 1 }}>{visibleOffers.length}</div>
+            </div>
+          </div>
+        </div>
+        <div className="px-5 mt-7">
+          <div className="flex items-baseline justify-between mb-3">
+            <h2 style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: COLORS.inkSoft }}>Mine madvarer</h2>
+            <span style={{ fontSize: '12px', color: COLORS.inkSoft }}>{selected.length} valgt</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {selected.map(item => (
+              <button key={item.id} onClick={() => removeItem(item.id)} className="flex items-center gap-2 px-3 py-2 rounded-full transition-all active:scale-95"
+                style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}`, fontSize: '14px', fontWeight: 500 }}>
+                <span style={{ fontSize: '16px', lineHeight: 1 }}>{item.emoji}</span>
+                <span>{item.name}</span>
+                <X size={13} strokeWidth={2.5} style={{ color: COLORS.inkSoft, marginLeft: '1px' }} />
+              </button>
+            ))}
+            <button onClick={() => setShowAdd(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-full transition-all active:scale-95"
+              style={{ backgroundColor: COLORS.ink, color: COLORS.bg, fontSize: '14px', fontWeight: 500 }}>
+              <Plus size={14} strokeWidth={2.5} />
+              <span>Tilføj</span>
+            </button>
+          </div>
+        </div>
+        {availableStores.length > 1 && (
+          <>
+            <div className="mt-8 px-5 mb-3">
+              <h2 style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: COLORS.inkSoft }}>Butikker</h2>
+            </div>
+            <div className="overflow-x-auto pb-1 hide-scrollbar">
+              <div className="flex gap-2 px-5 w-max">
+                {availableStores.map(store => {
+                  const active = activeStore === store;
+                  return (
+                    <button key={store} onClick={() => setActiveStore(store)} className="px-4 py-2 rounded-full whitespace-nowrap transition-all active:scale-95"
+                      style={{ backgroundColor: active ? COLORS.accent : COLORS.surface, color: active ? '#fff' : COLORS.ink, border: `1px solid ${active ? COLORS.accent : COLORS.border}`, fontSize: '14px', fontWeight: 500 }}>
+                      {store}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+        {error && (
+          <div className="mx-5 mt-6 p-4 rounded-2xl flex gap-3" style={{ backgroundColor: '#FBE9E5', border: `1px solid ${COLORS.accentSoft}` }}>
+            <AlertCircle size={18} strokeWidth={2.5} style={{ color: COLORS.accent, flexShrink: 0, marginTop: '1px' }} />
+            <div style={{ fontSize: '13.5px', color: COLORS.ink, lineHeight: 1.5 }}>{error}</div>
+          </div>
+        )}
+        {loading && !data && (
+          <div className="px-5 mt-7 text-center py-12">
+            <Loader2 size={24} className="spin mx-auto mb-3" strokeWidth={2.5} style={{ color: COLORS.inkSoft }} />
+            <div style={{ fontSize: '13.5px', color: COLORS.inkSoft }}>Henter tilbud...</div>
+          </div>
+        )}
+        {!loading && data && (
+          <div className="px-5 mt-7 space-y-3">
+            {visibleOffers.length === 0 ? (
+              <div className="text-center py-16 rounded-2xl" style={{ backgroundColor: COLORS.surface, border: `1px dashed ${COLORS.borderStrong}` }}>
+                <div style={{ fontSize: '36px', marginBottom: '8px' }}>🤷</div>
+                <p style={{ color: COLORS.inkSoft, fontSize: '14px', padding: '0 24px' }}>Ingen af dine valgte madvarer er på tilbud lige nu i {zip}.</p>
+              </div>
+            ) : (
+              visibleOffers.map((offer, i) => {
+                const discount = offer.percentDiscount || Math.round((1 - offer.newPrice / offer.originalPrice) * 100);
+                const dist = userCoords && offer.coordinates ? distanceKm(userCoords, offer.coordinates) : null;
+                return (
+                  <div key={offer.id + i} className="fade-up p-4 rounded-2xl" style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}`, animationDelay: `${i * 55}ms` }}>
+                    <div className="flex items-start gap-4">
+                      <div className="flex items-center justify-center rounded-2xl flex-shrink-0 overflow-hidden" style={{ width: '64px', height: '64px', backgroundColor: COLORS.bg, fontSize: '32px' }}>
+                        {offer.image ? (
+                          <img src={offer.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.style.display = 'none'; e.target.parentNode.textContent = offer.emoji; }} />
+                        ) : offer.emoji}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div style={{ fontSize: '10.5px', color: COLORS.inkSoft, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{offer.matchedItemName}</div>
+                            <div style={{ fontSize: '15px', fontWeight: 600, marginTop: '2px', lineHeight: 1.25 }}>{offer.description}</div>
+                          </div>
+                          {discount > 0 && (
+                            <div className="rounded-lg px-2 py-1 flex-shrink-0" style={{ backgroundColor: COLORS.accent, color: '#fff', fontSize: '12.5px', fontWeight: 700, transform: 'rotate(2deg)', letterSpacing: '-0.01em' }}>
+                              −{discount}%
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-baseline gap-2 mt-2.5">
+                          <span style={{ fontFamily: '"Fraunces", serif', fontSize: '24px', fontWeight: 600, color: COLORS.ink, letterSpacing: '-0.02em', lineHeight: 1 }}>{fmt(offer.newPrice)} kr.</span>
+                          {offer.originalPrice && <span style={{ fontSize: '13.5px', color: COLORS.inkSoft, textDecoration: 'line-through' }}>{fmt(offer.originalPrice)} kr.</span>}
+                        </div>
+                        <div className="flex items-center gap-2 mt-3 pt-3 flex-wrap" style={{ borderTop: `1px solid ${COLORS.border}`, fontSize: '12px', color: COLORS.inkSoft }}>
+                          <div className="flex items-center gap-1">
+                            <Store size={12} strokeWidth={2.5} />
+                            <span style={{ fontWeight: 600, color: COLORS.ink }}>{offer.store}</span>
+                          </div>
+                          {dist != null && <><span style={{ opacity: 0.5 }}>·</span><span>{fmtDistance(dist)}</span></>}
+                          {offer.stock > 0 && <><span style={{ opacity: 0.5 }}>·</span><span>{offer.stock} på lager</span></>}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+        <div className="px-5 mt-10 mb-4 text-center">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full" style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
+            <Sparkles size={12} strokeWidth={2.5} style={{ color: COLORS.accent }} />
+            <span style={{ fontSize: '11.5px', color: COLORS.inkSoft, fontWeight: 500 }}>Live data · Salling Group Anti Food Waste</span>
+          </div>
+        </div>
+      </div>
+      {showAdd && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={() => setShowAdd(false)} style={{ backgroundColor: 'rgba(26, 37, 32, 0.45)' }}>
+          <div onClick={(e) => e.stopPropagation()} className="slide-up w-full max-w-md rounded-t-3xl px-5 pt-5 pb-8" style={{ backgroundColor: COLORS.bg }}>
+            <div className="flex items-center justify-center mb-4">
+              <div style={{ width: '40px', height: '4px', backgroundColor: COLORS.borderStrong, borderRadius: '2px' }} />
+            </div>
+            <div className="flex items-center justify-between mb-4">
+              <h3 style={{ fontFamily: '"Fraunces", serif', fontSize: '26px', fontWeight: 600, letterSpacing: '-0.025em' }}>Tilføj madvare</h3>
+              <button onClick={() => setShowAdd(false)} className="p-2 rounded-full active:scale-90 transition-all" style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
+                <X size={16} strokeWidth={2.5} />
+              </button>
+            </div>
+            <div className="relative mb-3">
+              <Search size={15} strokeWidth={2.5} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: COLORS.inkSoft }} />
+              <input autoFocus value={addQuery} onChange={(e) => setAddQuery(e.target.value)} placeholder="Søg... fx 'avocado'" className="w-full py-3 pl-10 pr-4 rounded-xl outline-none"
+                style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}`, fontSize: '15px', color: COLORS.ink, fontFamily: '"Geist", system-ui, sans-serif' }} />
+            </div>
+            <div className="max-h-72 overflow-y-auto -mx-1 px-1 hide-scrollbar">
+              {filteredAdd.length === 0 ? (
+                <div className="text-center py-8" style={{ color: COLORS.inkSoft, fontSize: '14px' }}>Ingen flere matches</div>
+              ) : (
+                filteredAdd.map(item => (
+                  <button key={item.name} onClick={() => addItem(item)} className="flex items-center gap-3 w-full p-3 rounded-xl active:scale-95 transition-all hover:bg-white" style={{ textAlign: 'left' }}>
+                    <span style={{ fontSize: '24px', lineHeight: 1 }}>{item.emoji}</span>
+                    <span style={{ fontSize: '15px', fontWeight: 500 }}>{item.name}</span>
+                    <Plus size={16} strokeWidth={2.5} style={{ marginLeft: 'auto', color: COLORS.inkSoft }} />
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')).render(<TilbudApp />);
+</script>
+</body>
+</html>
